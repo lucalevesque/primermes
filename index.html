@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A Museum of Us</title>
+
+  <!-- Google Fonts: Cormorant Garamond (editorial) + Inter (cuerpo UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Inter"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            gallery: {
+              cream: '#F8F8EC',
+              sand: '#E7DAD4',
+              ink: '#330511',
+              charcoal: '#47101F',
+              gold: '#BDC5CF',
+              muted: '#7A6268',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #330511;
+      color: #F4EFE6;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Canvas 3D fijo ocupando toda la pantalla */
+    #gallery-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 0;
+      outline: none;
+    }
+
+    /* Contenedor espaciador para el recorrido 3D: pointer-events: none permite clics directos al canvas */
+    .scroll-section {
+      position: relative;
+      height: 560vh;
+      width: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Efecto glassmorphism para el modal y controles flotantes */
+    .glass-panel {
+      background: rgba(51, 5, 17, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(244, 239, 230, 0.14);
+    }
+
+    .glass-light {
+      background: rgba(51, 5, 17, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(244, 239, 230, 0.15);
+    }
+
+    /* Tooltip flotante al hacer hover sobre una obra */
+    #artwork-tooltip {
+      position: fixed;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0;
+      transform: translate(-50%, -120%) scale(0.95);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    #artwork-tooltip.visible {
+      opacity: 1;
+      transform: translate(-50%, -130%) scale(1);
+    }
+
+    /* Animación sutil de la línea de scroll */
+    @keyframes scrollPulse {
+      0%, 100% { transform: translateY(0); opacity: 0.4; }
+      50% { transform: translateY(6px); opacity: 1; }
+    }
+    .scroll-dot {
+      animation: scrollPulse 2s ease-in-out infinite;
+    }
+
+    /* Transición del modal */
+    #artwork-modal {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    #artwork-modal.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #artwork-modal .modal-card {
+      transform: translateY(20px) scale(0.98);
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #artwork-modal.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    /* Cursor interactivo cuando el Raycaster detecta un cuadro */
+    body.hovering-artwork {
+      cursor: pointer;
+    }
+
+    .vignette{position:fixed;inset:0;z-index:5;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(51,5,17,.55) 100%)}
+    .clue{pointer-events:auto;display:inline-block;margin-left:.5rem;padding:.25rem .4rem;font-size:12px;line-height:1;color:currentColor;opacity:.28;background:none;border:0;cursor:pointer;transition:opacity .3s}
+    .clue:hover,.clue:focus-visible{opacity:.9}.clue.found{opacity:.6}
+    .clue.next{animation:cluePulse 3.2s ease-in-out infinite}
+    @keyframes cluePulse{0%,100%{opacity:.22}50%{opacity:.6}}
+    .ticket{perspective:1000px;height:15rem;cursor:pointer;outline-offset:4px}
+    .ticket-inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.16,1,.3,1)}
+    .ticket.flipped .ticket-inner{transform:rotateY(180deg)}
+    .ticket-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:.9rem;padding:1.4rem;display:flex;flex-direction:column;justify-content:space-between;border:1px solid rgba(51,5,17,.25);background:#F8F8EC;color:#330511;overflow:hidden}
+    .ticket-face::before{content:"";position:absolute;inset:.5rem;border:1px dashed rgba(51,5,17,.3);border-radius:.6rem;pointer-events:none}
+    .ticket-back{transform:rotateY(180deg);background:#E7DAD4}
+    .ticket.redeemed .ticket-front{opacity:.6;filter:saturate(.5)}
+    .stamp{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);border:2px solid #330511;padding:.25rem .8rem;font-size:12px;letter-spacing:.25em;text-transform:uppercase;opacity:0}
+    .ticket.redeemed .stamp{opacity:.85}
+    .env{position:relative;width:min(86vw,420px);aspect-ratio:3/2;background:#E7DAD4;border:1px solid rgba(51,5,17,.2);border-radius:.4rem;box-shadow:0 18px 40px rgba(51,5,17,.25);cursor:pointer;perspective:800px}
+    .env-flap{position:absolute;inset:0 0 auto 0;height:58%;background:#dccbc3;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transition:transform .9s cubic-bezier(.16,1,.3,1)}
+    .env.open .env-flap{transform:rotateX(180deg)}
+    .env-seal{position:absolute;left:50%;top:50%;width:3.2rem;height:3.2rem;margin:-1.6rem 0 0 -1.6rem;border-radius:50%;background:#330511;color:#E7DAD4;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1.3rem;transition:opacity .4s}
+    .env.open .env-seal{opacity:0}
+    .paper{background:#F8F8EC repeating-linear-gradient(0deg,transparent 0 31px,rgba(51,5,17,.05) 31px 32px);box-shadow:0 20px 50px rgba(51,5,17,.18)}
+    @media (prefers-reduced-motion:reduce){.scroll-dot,.clue.next{animation:none}.ticket-inner,.env-flap{transition-duration:.01s}}
+  </style>
+</head>
+<body class="antialiased selection:bg-gallery-gold/30 selection:text-gallery-cream">
+
+  <div class="vignette" aria-hidden="true"></div>
+  <!-- ==================== CANVAS 3D ==================== -->
+  <canvas id="gallery-canvas" aria-label="Recorrido virtual 3D de A Museum of Us"></canvas>
+
+  <!-- ==================== TOOLTIP FLOTANTE ==================== -->
+  <div id="artwork-tooltip" class="glass-light rounded-xl px-4 py-2.5 text-left shadow-2xl max-w-xs">
+    <p id="tooltip-title" class="font-serif text-lg leading-tight text-gallery-cream font-medium"></p>
+    <p class="text-[11px] uppercase tracking-[0.18em] text-gallery-gold mt-0.5 flex items-center gap-1.5">
+      <span class="inline-block w-1.5 h-1.5 rounded-full bg-gallery-gold"></span>
+      Click para explorar
+    </p>
+  </div>
+
+  <!-- ==================== HEADER / HUD FIJO ==================== -->
+  <header id="main-header" class="fixed top-0 left-0 w-full z-30 transition-colors duration-500">
+    <div class="max-w-7xl mx-auto px-5 sm:px-8 py-4 sm:py-5 flex items-center justify-between">
+      <a href="#top" class="flex items-center gap-3 group">
+        <span class="w-2.5 h-2.5 rounded-full bg-gallery-gold group-hover:scale-125 transition-transform"></span>
+        <span class="font-serif text-lg sm:text-xl tracking-[0.22em] uppercase text-gallery-cream">
+          A Museum of Us
+        </span>
+      </a>
+
+      <nav class="hidden lg:flex items-center gap-5 text-xs uppercase tracking-[0.18em] text-gallery-cream/80">
+        <a href="#top" class="hover:text-gallery-gold transition-colors">Recorrido 3D</a>
+        <a href="#manifiesto" class="hover:text-gallery-gold transition-colors">Manifiesto</a>
+        <a href="#catalogo" class="hover:text-gallery-gold transition-colors">Colección</a><a href="#tiempo" class="hover:text-gallery-gold transition-colors">Tiempo</a><a href="#vales" class="hover:text-gallery-gold transition-colors">Vales</a><a href="#wishlist" class="hover:text-gallery-gold transition-colors">Wishlist</a><a href="#carta" class="hover:text-gallery-gold transition-colors">Carta</a><a href="#musica" class="hover:text-gallery-gold transition-colors">Música</a>
+      </nav>
+
+      <button id="ambient-btn" type="button" aria-pressed="false" class="text-[11px] uppercase tracking-[0.14em] px-3 py-2 rounded-full border border-gallery-cream/25 text-gallery-cream hover:bg-gallery-cream/10 transition-all mr-2"><span aria-hidden="true">♪</span> <span id="ambient-label">Música: apagada</span></button>        
+    </div>
+  </header>
+
+  <!-- ==================== HUD INFERIOR DEL RECORRIDO 3D ==================== -->
+  <div id="hud-overlay" class="fixed inset-x-0 bottom-0 z-20 pointer-events-none px-5 sm:px-8 pb-6 sm:pb-8 transition-opacity duration-500">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <!-- Título inicial que se desvanece al comenzar el scroll -->
+      <div id="hero-intro" class="max-w-md transition-all duration-500">
+        <p class="text-[11px] uppercase tracking-[0.24em] text-gallery-gold mb-2">
+          The Entrance <span data-clue-slot="entrance"></span>
+        </p>
+        <h1 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.02] text-gallery-cream drop-shadow-lg">
+          A Museum<br /><span class="italic text-gallery-sand">of Us.</span></h1><p class="font-serif italic text-lg sm:text-xl text-gallery-sand/90 mt-3 mb-5">Un lugar que existe solo para dos.</p><button id="enter-btn" type="button" class="pointer-events-auto rounded-full border border-gallery-cream/40 px-6 py-2.5 text-[11px] uppercase tracking-[0.22em] text-gallery-cream hover:bg-gallery-cream hover:text-gallery-ink transition-all">Entrar al museo</button>
+      </div>
+
+      <!-- Indicador y barra de progreso -->
+      <div class="glass-light rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 w-full sm:w-auto sm:min-w-[300px]">
+        <div class="flex items-center justify-between gap-4 text-[11px] uppercase tracking-[0.16em] text-gallery-cream/85 mb-2">
+          <span class="flex items-center gap-2">
+            <span class="scroll-dot inline-block w-1.5 h-1.5 rounded-full bg-gallery-gold"></span>
+            Scrolleá para recorrer · Tocá los cuadros
+          </span>
+          <span id="progress-percent" class="text-gallery-gold font-medium tabular-nums">0%</span>
+        </div>
+        <div class="w-full h-1 bg-gallery-cream/15 rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-gallery-gold rounded-full w-0 transition-[width] duration-75"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ESPACIADOR DE SCROLL PARA EL 3D ==================== -->
+  <div id="top" class="scroll-section" aria-hidden="true"></div>
+
+  <!-- ==================== CONTENIDO EDITORIAL 2D ==================== -->
+  <main id="editorial-content" class="relative z-20 bg-gallery-cream text-gallery-ink">
+
+    <!-- 1. SECCIÓN MANIFIESTO -->
+    <section id="manifiesto" class="min-h-[85vh] flex items-center py-24 sm:py-36 px-6 sm:px-10 border-t border-gallery-ink/10">
+      <div class="max-w-4xl mx-auto text-center">
+        <p class="reveal-up text-xs uppercase tracking-[0.26em] text-gallery-muted mb-6">
+          Nota curatorial
+        </p>
+        <h2 class="reveal-up font-serif text-4xl sm:text-6xl md:text-7xl font-normal leading-[1.08] text-gallery-ink mb-8">
+          Un museo que <span class="italic">solo existe para dos.</span>
+        </h2>
+        <p class="reveal-up text-base sm:text-xl leading-relaxed text-gallery-ink/75 font-light max-w-2xl mx-auto mb-10">Cada sala guarda una pieza de nuestra historia. Recorré el pasillo, detenete frente a cada recuerdo y descubrí lo que todavía queda por vivir.</p>
+        <div class="reveal-up flex flex-wrap items-center justify-center gap-6 sm:gap-12 pt-6 border-t border-gallery-ink/15 text-xs uppercase tracking-[0.18em] text-gallery-muted">
+          <div>
+            <span class="block text-gallery-ink font-medium text-sm mb-0.5">6 Recuerdos</span>
+            Colección permanente
+          </div>
+          <div>
+            <span class="block text-gallery-ink font-medium text-sm mb-0.5">Curaduría</span>
+            Nosotros dos
+          </div>
+          <div>
+            <span class="block text-gallery-ink font-medium text-sm mb-0.5">Estado</span>
+            Siempre en expansión
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. SECCIÓN CATÁLOGO / OBRAS DESTACADAS -->
+    <section id="catalogo" class="bg-gallery-ink text-gallery-cream py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-7xl mx-auto">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14 sm:mb-20 border-b border-gallery-cream/10 pb-8">
+          <div>
+            <p class="text-xs uppercase tracking-[0.26em] text-gallery-gold mb-3">
+              Nuestra colección <span data-clue-slot="gallery"></span>
+            </p>
+            <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-tight">
+              La galería
+            </h2>
+          </div>
+          <p class="text-sm sm:text-base text-gallery-cream/65 max-w-md font-light">
+            Explorá cada pieza en detalle. Seleccioná cualquier tarjeta para abrir su ficha técnica y la reseña curatorial completa.
+          </p>
+        </div>
+
+        <!-- Grilla de obras generada dinámicamente desde los datos de la escena 3D -->
+        <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7 sm:gap-9">
+          <!-- Se completa por JavaScript -->
+        </div>
+      </div>
+    </section>
+
+
+    <section id="tiempo" class="bg-gallery-ink text-gallery-cream py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-6xl mx-auto">
+        <div class="reveal-up mb-12 sm:mb-16 text-center">
+          <p class="text-xs uppercase tracking-[0.26em] opacity-70 mb-4">Since That Night <span data-clue-slot="counter"></span></p>
+          <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.08]">Desde aquella noche, <span class="italic text-gallery-sand">cada segundo forma parte de nuestra historia.</span></h2>
+        </div>
+        <div id="counter" role="timer" aria-label="Tiempo transcurrido juntos" class="reveal-up grid grid-cols-3 md:grid-cols-6 gap-8"><div class="text-center"><span data-unit="years" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Años</span></div><div class="text-center"><span data-unit="months" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Meses</span></div><div class="text-center"><span data-unit="days" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Días</span></div><div class="text-center"><span data-unit="hours" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Horas</span></div><div class="text-center"><span data-unit="minutes" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Minutos</span></div><div class="text-center"><span data-unit="seconds" class="block font-serif text-5xl sm:text-7xl tabular-nums">0</span><span class="text-[11px] uppercase tracking-[0.2em] text-gallery-cream/60">Segundos</span></div></div>
+      </div>
+    </section>
+
+    <section id="vales" class="bg-gallery-sand text-gallery-ink py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-6xl mx-auto">
+        <div class="reveal-up mb-12 sm:mb-16 text-center">
+          <p class="text-xs uppercase tracking-[0.26em] opacity-70 mb-4">Little Gifts <span data-clue-slot="vouchers"></span></p>
+          <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.08]">Vales para vos</h2>
+        </div>
+        <p class="text-center text-sm text-gallery-ink/65 -mt-8 mb-10">Tocá un vale para darlo vuelta. Podés canjearlo y volver a habilitarlo cuando quieras.</p><div id="vouchers-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7"></div>
+      </div>
+    </section>
+
+    <section id="wishlist" class="bg-gallery-cream text-gallery-ink py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-6xl mx-auto">
+        <div class="reveal-up mb-12 sm:mb-16 text-center">
+          <p class="text-xs uppercase tracking-[0.26em] opacity-70 mb-4">Our Wishlist <span data-clue-slot="wishlist"></span></p>
+          <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.08]">Lo que <span class="italic">nos espera</span></h2>
+        </div>
+        <div id="wishlist-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7"></div>
+      </div>
+    </section>
+
+    <section id="carta" class="bg-gallery-ink text-gallery-cream py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-6xl mx-auto">
+        <div class="reveal-up mb-12 sm:mb-16 text-center">
+          <p class="text-xs uppercase tracking-[0.26em] opacity-70 mb-4">A Letter For You <span data-clue-slot="letter"></span></p>
+          <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.08]">Una carta <span class="italic text-gallery-sand">para vos</span></h2>
+        </div>
+        <div class="flex flex-col items-center gap-10"><button id="envelope" type="button" class="env" aria-expanded="false" aria-controls="letter-paper" aria-label="Abrir el sobre"><span class="env-flap"></span><span class="env-seal" aria-hidden="true">M</span></button><article id="letter-paper" class="paper hidden w-full max-w-2xl rounded-sm p-8 sm:p-14 text-gallery-ink" aria-live="polite"><div id="letter-body" class="font-serif text-xl sm:text-2xl leading-relaxed space-y-5"></div><p id="letter-sign" class="font-serif italic text-2xl mt-10 text-right"></p></article></div>
+      </div>
+    </section>
+
+    <section id="musica" class="bg-gallery-sand text-gallery-ink py-24 sm:py-32 px-6 sm:px-10">
+      <div class="max-w-6xl mx-auto">
+        <div class="reveal-up mb-12 sm:mb-16 text-center">
+          <p class="text-xs uppercase tracking-[0.26em] opacity-70 mb-4">Music Room <span data-clue-slot="music"></span></p>
+          <h2 class="font-serif text-4xl sm:text-6xl font-normal leading-[1.08]">Nuestra <span class="italic">música</span></h2>
+        </div>
+        <div class="max-w-2xl mx-auto"><div id="spotify-box" class="rounded-2xl overflow-hidden"></div><div class="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs uppercase tracking-[0.16em]"><a id="spotify-link" href="#" target="_blank" rel="noopener" class="underline underline-offset-4">Abrir en Spotify</a><span class="text-gallery-ink/55">La música ambiental se activa desde el botón ♪ del encabezado</span></div></div>
+      </div>
+    </section>
+
+
+    <section id="cierre" class="bg-gallery-ink text-gallery-cream py-32 sm:py-44 px-6 text-center border-t border-gallery-cream/10">
+      <p class="text-xs uppercase tracking-[0.26em] text-gallery-gold mb-6">Fin de la sala <span data-clue-slot="closing"></span></p>
+      <h2 class="reveal-up font-serif italic text-5xl sm:text-8xl font-normal">To be continued…</h2>
+      <p class="reveal-up font-serif text-xl text-gallery-sand/80 mt-6">Todavía quedan recuerdos por crear y piezas por agregar.</p>
+      <button id="archive-reopen" type="button" hidden class="mt-10 text-[11px] uppercase tracking-[0.2em] underline underline-offset-4 text-gallery-cream/60">Secret Archive</button>
+    </section>
+    <!-- 4. FOOTER -->
+    <footer class="bg-gallery-ink text-gallery-cream/75 border-t border-gallery-cream/10 py-12 px-6 sm:px-10">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div class="text-center sm:text-left">
+          <p class="font-serif text-xl tracking-[0.2em] uppercase text-gallery-cream">A Museum of Us</p>
+          <p class="text-xs text-gallery-cream/50 mt-1">Experiencia WebGL con Three.js + GSAP ScrollTrigger</p>
+        </div>
+
+        <button
+          id="back-to-top-btn"
+          type="button"
+          class="inline-flex items-center gap-2.5 rounded-full border border-gallery-cream/25 px-6 py-3 text-xs uppercase tracking-[0.18em] text-gallery-cream hover:bg-gallery-cream hover:text-gallery-ink transition-all"
+        >
+          <span aria-hidden="true">↑</span>
+          <span>Volver al recorrido 3D</span>
+        </button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- ==================== MODAL EDITORIAL DE OBRA ==================== -->
+  <div
+    id="artwork-modal"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+  >
+    <div class="modal-card glass-panel relative w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl text-gallery-cream">
+      <!-- Botón Cerrar -->
+      <button
+        id="modal-close-btn"
+        type="button"
+        aria-label="Cerrar detalle de obra"
+        class="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 w-10 h-10 rounded-full bg-gallery-cream/10 hover:bg-gallery-cream/20 border border-gallery-cream/15 flex items-center justify-center text-gallery-cream transition-colors"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 p-6 sm:p-10">
+        <!-- Vista previa de la obra -->
+        <div class="md:col-span-6 flex items-center justify-center bg-black/40 rounded-2xl p-4 sm:p-6 border border-gallery-cream/10">
+          <img
+            id="modal-image"
+            src=""
+            alt="Vista previa de la obra"
+            class="max-h-[45vh] md:max-h-[60vh] w-auto object-contain rounded-lg shadow-2xl border border-gallery-gold/25"
+          />
+        </div>
+
+        <!-- Ficha técnica y reseña -->
+        <div class="md:col-span-6 flex flex-col justify-between">
+          <div>
+            <p id="modal-catalog-num" class="text-[11px] uppercase tracking-[0.24em] text-gallery-gold mb-2"></p>
+            <h2 id="modal-title" class="font-serif text-3xl sm:text-4xl font-normal leading-tight text-gallery-cream mb-1"></h2>
+            <p id="modal-artist" class="text-sm sm:text-base text-gallery-cream/70 mb-6"></p>
+
+            <div class="grid grid-cols-2 gap-4 py-4 border-y border-gallery-cream/12 text-xs mb-6">
+              <div>
+                <span class="block uppercase tracking-[0.16em] text-gallery-cream/45 mb-1">Fecha</span>
+                <span id="modal-year" class="text-gallery-cream font-medium"></span>
+              </div>
+              <div>
+                <span class="block uppercase tracking-[0.16em] text-gallery-cream/45 mb-1">Colección</span>
+                <span id="modal-dimensions" class="text-gallery-cream font-medium"></span>
+              </div>
+              <div class="col-span-2">
+                <span class="block uppercase tracking-[0.16em] text-gallery-cream/45 mb-1">Frase</span>
+                <span id="modal-technique" class="text-gallery-cream font-medium"></span>
+              </div>
+            </div>
+
+            <h3 class="text-[11px] uppercase tracking-[0.2em] text-gallery-gold mb-2">Dedicatoria</h3>
+            <p id="modal-description" class="text-sm sm:text-[15px] leading-relaxed text-gallery-cream/80 font-light"></p>
+          </div>
+
+          <div class="mt-8 pt-4 flex items-center justify-between gap-4 border-t border-gallery-cream/10">
+            <span class="text-[11px] text-gallery-cream/45 uppercase tracking-[0.14em]">ESC o clic afuera para cerrar</span>
+            <button
+              id="modal-secondary-close"
+              type="button"
+              class="rounded-full bg-gallery-cream text-gallery-ink px-5 py-2.5 text-xs uppercase tracking-[0.16em] font-medium hover:bg-gallery-sand transition-colors"
+            >
+              Seguir recorriendo
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LIBRERÍAS GSAP + SCROLLTRIGGER ==================== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+  <!-- ==================== APLICACIÓN THREE.JS + INTERACTIVIDAD ==================== -->
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    // Registrar ScrollTrigger de GSAP
+    gsap.registerPlugin(ScrollTrigger);
+
+    // =========================================================================
+    // 1. DATOS CURATORIALES DE LAS 6 OBRAS (5 EN PASILLO + 1 PROTAGÓNICA FINAL)
+    // =========================================================================
+    // ==========================================
+    // PERSONALIZACIÓN DE A MUSEUM OF US
+    // ==========================================
+    // 1) Fotos, títulos, fechas, descripciones y frases de los 6 cuadros:
+    const ARTWORKS_DATA = [
+      {
+        id: 'recuerdo-01',
+        catalogNum: 'N.º 01',
+        title: 'Recuerdo 01',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-01.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 01',
+        style: 'expressionist', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: -4.88, y: 2.35, z: 7.5 },
+        rotationY: Math.PI / 2,
+        size: { w: 2.4, h: 3.0 }
+      },
+      {
+        id: 'recuerdo-02',
+        catalogNum: 'N.º 02',
+        title: 'Recuerdo 02',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-02.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 02',
+        style: 'bauhaus', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: 4.88, y: 2.35, z: 2.0 },
+        rotationY: -Math.PI / 2,
+        size: { w: 2.4, h: 3.0 }
+      },
+      {
+        id: 'recuerdo-03',
+        catalogNum: 'N.º 03',
+        title: 'Recuerdo 03',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-03.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 03',
+        style: 'colorfield', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: -4.88, y: 2.35, z: -3.5 },
+        rotationY: Math.PI / 2,
+        size: { w: 2.4, h: 3.0 }
+      },
+      {
+        id: 'recuerdo-04',
+        catalogNum: 'N.º 04',
+        title: 'Recuerdo 04',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-04.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 04',
+        style: 'lyrical', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: 4.88, y: 2.35, z: -9.0 },
+        rotationY: -Math.PI / 2,
+        size: { w: 2.4, h: 3.0 }
+      },
+      {
+        id: 'recuerdo-05',
+        catalogNum: 'N.º 05',
+        title: 'Recuerdo 05',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-05.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 05',
+        style: 'architectural', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: -4.88, y: 2.35, z: -14.5 },
+        rotationY: Math.PI / 2,
+        size: { w: 2.4, h: 3.0 }
+      },
+      {
+        id: 'recuerdo-06',
+        catalogNum: 'N.º 06',
+        title: 'Recuerdo 06',            // EDITAR: título
+        artist: 'A Museum of Us',
+        year: 'EDITAR FECHA',               // EDITAR: fecha (ej. '29.10.2026')
+        image: 'images/recuerdo-06.jpg',  // EDITAR: foto (si no existe, se ve el placeholder)
+        technique: 'ESCRIBIR AQUÍ UNA FRASE', // EDITAR: frase breve
+        dimensions: 'Colección N.º 06',
+        style: 'centerpiece', // textura placeholder
+        description: 'ESCRIBIR AQUÍ LA DESCRIPCIÓN', // EDITAR: descripción / dedicatoria
+        position: { x: 0, y: 2.45, z: -21.85 },
+        rotationY: 0,
+        size: { w: 4.6, h: 3.0 }
+      }
+    ];
+
+    // 2) Fecha del contador (hora de Argentina, UTC-3):
+    const COUNTER_START = '2026-10-29T23:59:00-03:00';
+
+    // 3) Vales (títulos y mensajes editables):
+    const VOUCHERS = [
+      { id: 'vale-01', title: 'Un beso', message: 'EDITAR: mensaje del vale' },
+      { id: 'vale-02', title: 'Una cita sorpresa', message: 'EDITAR: mensaje del vale' },
+      { id: 'vale-03', title: 'Una película juntos', message: 'EDITAR: mensaje del vale' },
+      { id: 'vale-04', title: 'Una salida especial', message: 'EDITAR: mensaje del vale' },
+      { id: 'vale-05', title: 'Un abrazo sin límite', message: 'EDITAR: mensaje del vale' },
+      { id: 'vale-06', title: 'Una experiencia a elección', message: 'EDITAR: mensaje del vale' }
+    ];
+
+    // 4) Wishlist (image: '' muestra un placeholder; o usar 'images/wishlist-01.jpg'):
+    const WISHLIST = [
+      { title: 'Un lugar que todavía no conocemos', description: 'EDITAR: descripción breve', image: '' },
+      { title: 'Una película que todavía no vimos juntos', description: 'EDITAR: descripción breve', image: '' },
+      { title: 'Un viaje pendiente', description: 'EDITAR: descripción breve', image: '' },
+      { title: 'Una fotografía que todavía no existe', description: 'EDITAR: descripción breve', image: '' },
+      { title: 'Una experiencia que queremos compartir', description: 'EDITAR: descripción breve', image: '' }
+    ];
+
+    // 5) Secret Archive: cada pista aparece en el "slot" de su location
+    //    (entrance, gallery, counter, vouchers, wishlist, letter, music, closing) y se descubren en orden.
+    const SECRET_ARCHIVE = {
+      enabled: true,
+      storageKey: 'museum-secret-archive',
+      clues: [
+        { id: 'clue-01', location: 'entrance', text: 'ESCRIBIR PISTA 1' },
+        { id: 'clue-02', location: 'gallery', text: 'ESCRIBIR PISTA 2' },
+        { id: 'clue-03', location: 'wishlist', text: 'ESCRIBIR PISTA 3' }
+      ],
+      finalMessage: 'ESCRIBIR MENSAJE SECRETO'
+    };
+
+    // 6) Carta (separá párrafos con una línea en blanco):
+    const LETTER = { text: 'ESCRIBIR AQUÍ MI CARTA', signature: 'Tu nombre' };
+
+    // 7) Spotify: pegá la URL de la playlist o solo su ID:
+    const SPOTIFY_PLAYLIST = '';
+
+    // 8) Música ambiental (ej. src: 'audio/ambiente.mp3'; vacío = desactivada):
+    const AMBIENT_MUSIC = { src: '', volume: 0.35 };
+    // ==========================================
+
+    // =========================================================================
+    // 2. GENERADOR PROCEDURAL DE TEXTURAS ARTÍSTICAS (HTML5 CANVAS)
+    // =========================================================================
+    /**
+     * Genera un canvas de alta resolución con arte procedural único según estilo.
+     * Devuelve tanto la THREE.CanvasTexture como un DataURL para el modal y catálogo 2D.
+     */
+    function generateArtworkTexture(style, width = 640, height = 800) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      // Helper para grano pictórico sutil
+      const addCanvasGrain = (alpha = 0.05) => {
+        const imgData = ctx.getImageData(0, 0, width, height);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const grain = (Math.random() - 0.5) * 255 * alpha;
+          data[i] = Math.min(255, Math.max(0, data[i] + grain));
+          data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + grain));
+          data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + grain));
+        }
+        ctx.putImageData(imgData, 0, 0);
+      };
+
+      if (style === 'expressionist') {
+        // Fondo cálido ocre profundo
+        const bg = ctx.createLinearGradient(0, 0, width, height);
+        bg.addColorStop(0, '#2B1E1A');
+        bg.addColorStop(0.5, '#7A3520');
+        bg.addColorStop(1, '#1C2536');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+
+        // Masas pictóricas expresionistas
+        const palette = ['#D95D39', '#F0A202', '#F2E8CF', '#1E3A5F', '#9B2226', '#E09F3E'];
+        for (let i = 0; i < 65; i++) {
+          ctx.save();
+          ctx.translate(Math.random() * width, Math.random() * height);
+          ctx.rotate((Math.random() - 0.5) * Math.PI);
+          ctx.fillStyle = palette[i % palette.length];
+          ctx.globalAlpha = 0.22 + Math.random() * 0.45;
+          const rw = 60 + Math.random() * 240;
+          const rh = 18 + Math.random() * 80;
+          ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+          ctx.restore();
+        }
+        // Sol central difuminado
+        const sun = ctx.createRadialGradient(width * 0.55, height * 0.42, 10, width * 0.55, height * 0.42, width * 0.32);
+        sun.addColorStop(0, 'rgba(255, 232, 179, 0.92)');
+        sun.addColorStop(0.5, 'rgba(230, 118, 53, 0.45)');
+        sun.addColorStop(1, 'rgba(230, 118, 53, 0)');
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, width, height);
+        addCanvasGrain(0.08);
+      }
+
+      else if (style === 'bauhaus') {
+        // Fondo papel algodón
+        ctx.fillStyle = '#EFE9DC';
+        ctx.fillRect(0, 0, width, height);
+
+        // Retícula sutil
+        ctx.strokeStyle = 'rgba(20, 20, 20, 0.08)';
+        ctx.lineWidth = 1;
+        for (let x = 80; x < width; x += 80) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+        }
+        for (let y = 80; y < height; y += 80) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+        }
+
+        // Semicírculo azul petróleo
+        ctx.fillStyle = '#1D3557';
+        ctx.beginPath();
+        ctx.arc(width * 0.35, height * 0.58, width * 0.3, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.fill();
+
+        // Rectángulo rojo bermellón
+        ctx.fillStyle = '#C83E2B';
+        ctx.fillRect(width * 0.35, height * 0.16, width * 0.44, height * 0.42);
+
+        // Círculo amarillo mostaza
+        ctx.fillStyle = '#E0A42B';
+        ctx.beginPath();
+        ctx.arc(width * 0.62, height * 0.66, width * 0.19, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Formas negras constructivistas
+        ctx.fillStyle = '#181818';
+        ctx.fillRect(width * 0.14, height * 0.74, width * 0.55, 18);
+        ctx.fillRect(width * 0.35, height * 0.1, 14, height * 0.78);
+
+        // Círculo hueco superpuesto
+        ctx.strokeStyle = '#181818';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(width * 0.35, height * 0.36, width * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+        addCanvasGrain(0.06);
+      }
+
+      else if (style === 'colorfield') {
+        // Inspiración Rothko / Zen
+        ctx.fillStyle = '#1E242B';
+        ctx.fillRect(0, 0, width, height);
+
+        const drawSoftBlock = (x, y, w, h, color, blurPx) => {
+          ctx.save();
+          ctx.filter = `blur(${blurPx}px)`;
+          ctx.fillStyle = color;
+          ctx.fillRect(x, y, w, h);
+          ctx.restore();
+        };
+
+        drawSoftBlock(width * 0.08, height * 0.07, width * 0.84, height * 0.36, '#3B5266', 24);
+        drawSoftBlock(width * 0.11, height * 0.10, width * 0.78, height * 0.30, '#5A768C', 18);
+        drawSoftBlock(width * 0.08, height * 0.47, width * 0.84, height * 0.14, '#D8C9B4', 22);
+        drawSoftBlock(width * 0.08, height * 0.65, width * 0.84, height * 0.27, '#8E5A44', 24);
+        drawSoftBlock(width * 0.12, height * 0.70, width * 0.76, height * 0.18, '#B57B5E', 16);
+        addCanvasGrain(0.09);
+      }
+
+      else if (style === 'lyrical') {
+        // Fondo nocturno profundo
+        const bg = ctx.createLinearGradient(0, 0, 0, height);
+        bg.addColorStop(0, '#0D1117');
+        bg.addColorStop(0.6, '#182230');
+        bg.addColorStop(1, '#0A0D12');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+
+        // Curvas fluidas en crema y oro
+        for (let i = 0; i < 14; i++) {
+          ctx.save();
+          ctx.beginPath();
+          const startY = height * (0.15 + i * 0.055);
+          ctx.moveTo(-40, startY);
+          ctx.bezierCurveTo(
+            width * 0.3, startY - 120 + i * 14,
+            width * 0.7, startY + 140 - i * 10,
+            width + 40, startY - 30
+          );
+          ctx.strokeStyle = i % 3 === 0 ? '#D4AF37' : (i % 2 === 0 ? '#E8DFD1' : '#4A6FA5');
+          ctx.globalAlpha = i % 3 === 0 ? 0.72 : 0.28;
+          ctx.lineWidth = i % 3 === 0 ? 5 : 16;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Destellos dorados (pan de oro)
+        for (let i = 0; i < 18; i++) {
+          ctx.fillStyle = '#E6C27A';
+          ctx.globalAlpha = 0.35 + Math.random() * 0.5;
+          const x = width * 0.2 + Math.random() * width * 0.6;
+          const y = height * 0.2 + Math.random() * height * 0.6;
+          ctx.fillRect(x, y, 8 + Math.random() * 28, 4 + Math.random() * 14);
+        }
+        ctx.globalAlpha = 1;
+        addCanvasGrain(0.07);
+      }
+
+      else if (style === 'architectural') {
+        // Minimalismo arquitectónico arena y carbón
+        const sky = ctx.createLinearGradient(0, 0, 0, height);
+        sky.addColorStop(0, '#E9DFD1');
+        sky.addColorStop(1, '#D3C2AC');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, width, height);
+
+        // Sol pálido
+        ctx.fillStyle = '#FBF7F0';
+        ctx.beginPath();
+        ctx.arc(width * 0.72, height * 0.22, width * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Estructura de arcos y sombras
+        ctx.fillStyle = '#B89F84';
+        ctx.fillRect(width * 0.12, height * 0.32, width * 0.76, height * 0.68);
+
+        // Arco principal oscuro
+        ctx.fillStyle = '#2A2521';
+        ctx.beginPath();
+        ctx.arc(width * 0.5, height * 0.56, width * 0.22, Math.PI, 0);
+        ctx.lineTo(width * 0.72, height);
+        ctx.lineTo(width * 0.28, height);
+        ctx.closePath();
+        ctx.fill();
+
+        // Luz proyectada diagonal
+        ctx.fillStyle = 'rgba(248, 241, 230, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(width * 0.28, height * 0.56);
+        ctx.lineTo(width * 0.52, height * 0.56);
+        ctx.lineTo(width * 0.72, height);
+        ctx.lineTo(width * 0.28, height);
+        ctx.closePath();
+        ctx.fill();
+
+        // Escalones minimalistas
+        ctx.fillStyle = '#8C735B';
+        ctx.fillRect(0, height * 0.86, width, height * 0.14);
+        ctx.fillStyle = '#6B5644';
+        ctx.fillRect(0, height * 0.93, width, height * 0.07);
+        addCanvasGrain(0.08);
+      }
+
+      else if (style === 'centerpiece') {
+        // Obra protagónica apaisada: "Horizonte Interior"
+        const bg = ctx.createLinearGradient(0, 0, 0, height);
+        bg.addColorStop(0, '#1B2432');
+        bg.addColorStop(0.38, '#5E4B56');
+        bg.addColorStop(0.56, '#D98A4E');
+        bg.addColorStop(0.68, '#F2D09B');
+        bg.addColorStop(0.74, '#3A2E2B');
+        bg.addColorStop(1, '#330511');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+
+        // Nubes / capas pictóricas suaves
+        for (let i = 0; i < 45; i++) {
+          ctx.save();
+          ctx.filter = 'blur(12px)';
+          const y = height * 0.15 + Math.random() * height * 0.65;
+          ctx.fillStyle = y < height * 0.55
+            ? (i % 2 === 0 ? 'rgba(244, 214, 166, 0.28)' : 'rgba(196, 108, 72, 0.25)')
+            : 'rgba(51, 5, 17, 0.35)';
+          ctx.fillRect(Math.random() * width - 120, y, 180 + Math.random() * 280, 14 + Math.random() * 40);
+          ctx.restore();
+        }
+
+        // Astro luminoso central
+        const glow = ctx.createRadialGradient(width * 0.5, height * 0.52, 8, width * 0.5, height * 0.52, width * 0.26);
+        glow.addColorStop(0, 'rgba(255, 248, 232, 0.96)');
+        glow.addColorStop(0.35, 'rgba(245, 196, 128, 0.55)');
+        glow.addColorStop(1, 'rgba(245, 196, 128, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+
+        // Reflejo sutil en el horizonte inferior
+        for (let i = 0; i < 24; i++) {
+          ctx.fillStyle = 'rgba(245, 206, 145, 0.26)';
+          const w = 40 + (24 - i) * 14;
+          ctx.fillRect((width - w) / 2 + (Math.random() - 0.5) * 30, height * 0.69 + i * 7, w, 3);
+        }
+        addCanvasGrain(0.07);
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+
+      return {
+        texture,
+        dataUrl: canvas.toDataURL('image/jpeg', 0.9)
+      };
+    }
+
+    /**
+     * Genera textura procedural de mármol claro para el piso de la galería
+     */
+    function createMarbleFloorTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#DDD5C9';
+      ctx.fillRect(0, 0, size, size);
+
+      // Vetas suaves de mármol
+      for (let i = 0; i < 22; i++) {
+        ctx.beginPath();
+        let x = Math.random() * size;
+        let y = 0;
+        ctx.moveTo(x, y);
+        while (y < size) {
+          y += 24;
+          x += (Math.random() - 0.5) * 46;
+          ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(130, 120, 110, 0.22)' : 'rgba(255, 252, 245, 0.35)';
+        ctx.lineWidth = 1 + Math.random() * 3.5;
+        ctx.stroke();
+      }
+
+      // Baldosas sutiles
+      ctx.strokeStyle = 'rgba(90, 82, 74, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, 0, size / 2, size / 2);
+      ctx.strokeRect(size / 2, 0, size / 2, size / 2);
+      ctx.strokeRect(0, size / 2, size / 2, size / 2);
+      ctx.strokeRect(size / 2, size / 2, size / 2, size / 2);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 14);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 3. CONFIGURACIÓN DE ESCENA, CÁMARA Y RENDERER (THREE.JS)
+    // =========================================================================
+    const canvasEl = document.getElementById('gallery-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x330511);
+    scene.fog = new THREE.FogExp2(0x330511, 0.028);
+
+    const getResponsiveFov = () => (window.innerWidth < 640 ? 68 : 54);
+    const camera = new THREE.PerspectiveCamera(
+      getResponsiveFov(),
+      window.innerWidth / window.innerHeight,
+      0.1,
+      80
+    );
+    // Posición inicial en la entrada del pasillo
+    camera.position.set(0, 2.15, 13.5);
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas: canvasEl,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    // =========================================================================
+    // 4. ARQUITECTURA DE LA GALERÍA 3D
+    // =========================================================================
+    const hallWidth = 10;
+    const hallHeight = 5.4;
+    const hallLength = 38;
+    const hallCenterZ = -3;
+
+    // Iluminación ambiental tenue y cálida
+    const ambientLight = new THREE.AmbientLight(0xf6efe6, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xfff5e8, 0x2a2520, 0.45);
+    scene.add(hemiLight);
+
+    // Piso ligeramente reflectante de mármol
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: createMarbleFloorTexture(),
+      roughness: 0.22,
+      metalness: 0.12
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(hallWidth, hallLength), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, hallCenterZ);
+    scene.add(floor);
+
+    // Techo oscuro elegante (estilo museo contemporáneo)
+    const ceilingMat = new THREE.MeshStandardMaterial({
+      color: 0x2a0410,
+      roughness: 0.9
+    });
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(hallWidth, hallLength), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, hallHeight, hallCenterZ);
+    scene.add(ceiling);
+
+    // Paredes laterales y del fondo en tono hueso cálido
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xE7DAD4,
+      roughness: 0.85,
+      metalness: 0.02
+    });
+
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(hallLength, hallHeight), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-hallWidth / 2, hallHeight / 2, hallCenterZ);
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(hallLength, hallHeight), wallMat);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.position.set(hallWidth / 2, hallHeight / 2, hallCenterZ);
+    scene.add(rightWall);
+
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(hallWidth, hallHeight), wallMat);
+    backWall.position.set(0, hallHeight / 2, -22);
+    scene.add(backWall);
+
+    // Zócalos minimalistas en la base de las paredes
+    const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xc9bfb0, roughness: 0.6 });
+    const baseboardL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, hallLength), baseboardMat);
+    baseboardL.position.set(-hallWidth / 2 + 0.04, 0.09, hallCenterZ);
+    scene.add(baseboardL);
+
+    const baseboardR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, hallLength), baseboardMat);
+    baseboardR.position.set(hallWidth / 2 - 0.04, 0.09, hallCenterZ);
+    scene.add(baseboardR);
+
+    const baseboardBack = new THREE.Mesh(new THREE.BoxGeometry(hallWidth, 0.18, 0.08), baseboardMat);
+    baseboardBack.position.set(0, 0.09, -21.96);
+    scene.add(baseboardBack);
+
+    // =========================================================================
+    // 5. CONSTRUCCIÓN DE CUADROS 3D + LUCES FOCALES + CATÁLOGO 2D
+    // =========================================================================
+    const interactiveMeshes = []; // Meshes que detectará el Raycaster
+    const artworkGroups = new Map(); // id -> { group, frameMat, spotLight, baseScale }
+    const catalogGridEl = document.getElementById('catalog-grid');
+
+    ARTWORKS_DATA.forEach((art, index) => {
+      const isCenterpiece = art.style === 'centerpiece';
+      const texW = isCenterpiece ? 960 : 640;
+      const texH = isCenterpiece ? 620 : 800;
+      const { texture, dataUrl } = generateArtworkTexture(art.style, texW, texH);
+      art.imageUrl = dataUrl; // Guardamos la URL para el modal y el catálogo
+
+      const group = new THREE.Group();
+      group.position.set(art.position.x, art.position.y, art.position.z);
+      group.rotation.y = art.rotationY;
+
+      // Marco exterior oscuro
+      const frameThickness = 0.14;
+      const frameDepth = 0.12;
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x1b1918,
+        roughness: 0.45,
+        metalness: 0.25,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0
+      });
+      const frameMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(art.size.w + frameThickness * 2, art.size.h + frameThickness * 2, frameDepth),
+        frameMat
+      );
+      group.add(frameMesh);
+
+      // Passe-partout sutil
+      const matBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(art.size.w + 0.08, art.size.h + 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.9 })
+      );
+      matBoard.position.z = frameDepth / 2 + 0.004;
+      group.add(matBoard);
+
+      // Lienzo con textura artística procedural
+      const paintingMat = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.55,
+        metalness: 0.04,
+        emissive: new THREE.Color(0x221c15),
+        emissiveIntensity: 0.08
+      });
+      const paintingMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(art.size.w, art.size.h),
+        paintingMat
+      );
+      paintingMesh.position.z = frameDepth / 2 + 0.01;
+      paintingMesh.userData = { artwork: art };
+      group.add(paintingMesh);
+
+      // También hacemos interactivo el marco para facilitar clics
+      frameMesh.userData = { artwork: art };
+      interactiveMeshes.push(paintingMesh, frameMesh);
+
+      // Lámpara de galería sobre el cuadro (soporte minimalista)
+      const lampBar = new THREE.Mesh(
+        new THREE.BoxGeometry(isCenterpiece ? 1.5 : 0.9, 0.05, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x181818, roughness: 0.3, metalness: 0.7 })
+      );
+      lampBar.position.set(0, art.size.h / 2 + 0.48, 0.35);
+      group.add(lampBar);
+
+      const lampArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.04, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0x181818, roughness: 0.3, metalness: 0.7 })
+      );
+      lampArm.position.set(0, art.size.h / 2 + 0.48, 0.18);
+      group.add(lampArm);
+
+      // Luz focal apuntando a la obra
+      const spot = new THREE.PointLight(0xfff1dc, isCenterpiece ? 9.5 : 6.2, 11, 1.5);
+      spot.position.set(0, art.size.h / 2 + 0.42, 1.15);
+      group.add(spot);
+
+      scene.add(group);
+      if (art.image) new THREE.TextureLoader().load(art.image, (t) => {
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        const ia = t.image.width / t.image.height, pa = art.size.w / art.size.h;
+        if (ia > pa) { t.repeat.set(pa / ia, 1); t.offset.set((1 - pa / ia) / 2, 0); }
+        else { t.repeat.set(1, ia / pa); t.offset.set(0, (1 - ia / pa) / 2); }
+        paintingMat.map = t; paintingMat.needsUpdate = true; art.imageUrl = art.image;
+        const im = catalogGridEl.children[index] && catalogGridEl.children[index].querySelector('img');
+        if (im) im.src = art.image;
+      }, undefined, () => {});
+      artworkGroups.set(art.id, {
+        group,
+        frameMat,
+        paintingMat,
+        spotLight: spot,
+        baseIntensity: isCenterpiece ? 9.5 : 6.2
+      });
+
+      // Crear tarjeta correspondiente en el Catálogo 2D
+      const card = document.createElement('article');
+      card.className = 'catalog-card group cursor-pointer rounded-2xl overflow-hidden bg-gallery-charcoal/80 border border-gallery-cream/10 hover:border-gallery-gold/50 transition-all duration-300 flex flex-col';
+      card.innerHTML = `
+        <div class="relative aspect-[4/3] overflow-hidden bg-black/50 p-5 flex items-center justify-center">
+          <img
+            src="${art.imageUrl}"
+            alt="${art.title}"
+            class="max-h-full w-auto object-contain rounded shadow-lg group-hover:scale-105 transition-transform duration-500"
+          />
+          <span class="absolute top-3 left-3 text-[10px] uppercase tracking-[0.2em] bg-gallery-ink/80 backdrop-blur px-2.5 py-1 rounded-full text-gallery-gold border border-gallery-cream/10">
+            0${index + 1}
+          </span>
+        </div>
+        <div class="p-6 flex-1 flex flex-col justify-between">
+          <div>
+            <h3 class="font-serif text-2xl text-gallery-cream group-hover:text-gallery-gold transition-colors">${art.title}</h3>
+            <p class="text-sm text-gallery-cream/65 mt-1">${art.artist} · ${art.year}</p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-gallery-cream/10 flex items-center justify-between text-[11px] uppercase tracking-[0.16em] text-gallery-cream/55">
+            <span class="truncate pr-3">${art.dimensions}</span>
+            <span class="text-gallery-gold group-hover:translate-x-1 transition-transform shrink-0">Ver ficha →</span>
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => openArtworkModal(art));
+      catalogGridEl.appendChild(card);
+    });
+
+    // =========================================================================
+    // 5b. SECCIONES DEL MUSEO: contador, vales, wishlist, carta, música, pistas
+    // =========================================================================
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const store = {
+      get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+      set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    };
+
+    // Entrada: usa el scroll original
+    document.getElementById('enter-btn').addEventListener('click', () => {
+      window.scrollTo({ top: window.innerHeight * 0.6, behavior: reduceMotion ? 'auto' : 'smooth' });
+    });
+
+    // --- Contador (hora de pared de Argentina, UTC-3 sin horario de verano) ---
+    const AR_OFFSET = 3 * 3600e3;
+    const counterStart = new Date(COUNTER_START);
+    const counterEls = {};
+    document.querySelectorAll('#counter [data-unit]').forEach((el) => { counterEls[el.dataset.unit] = el; });
+    function tickCounter() {
+      const a = new Date(counterStart.getTime() - AR_OFFSET), b = new Date(Date.now() - AR_OFFSET);
+      let r = { years: 0, months: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
+      if (b >= a) {
+        let y = b.getUTCFullYear() - a.getUTCFullYear(), mo = b.getUTCMonth() - a.getUTCMonth(), d = b.getUTCDate() - a.getUTCDate(),
+            h = b.getUTCHours() - a.getUTCHours(), mi = b.getUTCMinutes() - a.getUTCMinutes(), s = b.getUTCSeconds() - a.getUTCSeconds();
+        if (s < 0) { s += 60; mi--; } if (mi < 0) { mi += 60; h--; } if (h < 0) { h += 24; d--; }
+        if (d < 0) { d += new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 0)).getUTCDate(); mo--; }
+        if (mo < 0) { mo += 12; y--; }
+        r = { years: y, months: mo, days: d, hours: h, minutes: mi, seconds: s };
+      }
+      for (const k in r) { const t = String(r[k]); if (counterEls[k] && counterEls[k].textContent !== t) counterEls[k].textContent = t; }
+    }
+    tickCounter();
+    const counterTimer = setInterval(tickCounter, 1000);
+    window.addEventListener('pagehide', () => clearInterval(counterTimer));
+
+    // --- Vales ---
+    const redeemed = store.get('museum-vouchers', {});
+    const vGrid = document.getElementById('vouchers-grid');
+    VOUCHERS.forEach((v, i) => {
+      const el = document.createElement('div');
+      el.className = 'ticket'; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.innerHTML = `<div class="ticket-inner">
+        <div class="ticket-face ticket-front"><p class="text-[10px] uppercase tracking-[0.24em] opacity-60">Entrada · Vale N.º ${String(i + 1).padStart(2, '0')}</p>
+          <h3 class="font-serif text-3xl leading-tight">${esc(v.title)}</h3>
+          <p class="text-[10px] uppercase tracking-[0.2em] opacity-60 v-state"></p><span class="stamp">Canjeado</span></div>
+        <div class="ticket-face ticket-back"><p class="font-serif text-lg leading-snug">${esc(v.message)}</p>
+          <button type="button" class="v-redeem self-start rounded-full bg-gallery-ink text-gallery-cream px-4 py-2 text-[11px] uppercase tracking-[0.16em]"></button></div></div>`;
+      const btn = el.querySelector('.v-redeem');
+      const paint = () => {
+        const d = !!redeemed[v.id];
+        el.classList.toggle('redeemed', d);
+        el.querySelector('.v-state').textContent = d ? 'Canjeado' : 'Disponible';
+        btn.textContent = d ? 'Volver a habilitar' : 'Marcar como canjeado';
+        el.setAttribute('aria-label', `${v.title}: ${d ? 'canjeado' : 'disponible'}. Tocá para dar vuelta`);
+      };
+      const flip = () => el.classList.toggle('flipped');
+      el.addEventListener('click', flip);
+      el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); flip(); } });
+      btn.addEventListener('click', (e) => { e.stopPropagation(); redeemed[v.id] = !redeemed[v.id]; store.set('museum-vouchers', redeemed); paint(); });
+      paint(); vGrid.appendChild(el);
+    });
+
+    // --- Wishlist ---
+    const wGrid = document.getElementById('wishlist-grid');
+    WISHLIST.forEach((w, i) => {
+      const c = document.createElement('article');
+      c.className = 'rounded-2xl overflow-hidden border border-gallery-ink/15 bg-white/60 flex flex-col';
+      const media = w.image
+        ? `<img src="${esc(w.image)}" alt="${esc(w.title)}" loading="lazy" class="w-full h-full object-cover" onerror="this.remove()" />`
+        : '';
+      c.innerHTML = `<div class="aspect-[4/3] bg-gradient-to-br from-[#E7DAD4] to-[#BDC5CF] flex items-center justify-center font-serif italic text-5xl text-gallery-ink/30 overflow-hidden">${media || String(i + 1).padStart(2, '0')}</div>
+        <div class="p-6"><p class="text-[10px] uppercase tracking-[0.22em] text-gallery-muted mb-2">Pendiente · ${String(i + 1).padStart(2, '0')}</p>
+        <h3 class="font-serif text-2xl leading-tight mb-2">${esc(w.title)}</h3><p class="text-sm text-gallery-ink/70 font-light">${esc(w.description)}</p></div>`;
+      wGrid.appendChild(c);
+    });
+
+    // --- Carta ---
+    const envEl = document.getElementById('envelope'), paperEl = document.getElementById('letter-paper');
+    document.getElementById('letter-body').innerHTML = LETTER.text.split(/\n\s*\n/).map((p) => `<p style="white-space:pre-line">${esc(p.trim())}</p>`).join('');
+    document.getElementById('letter-sign').textContent = LETTER.signature;
+    envEl.addEventListener('click', () => {
+      const open = envEl.classList.toggle('open');
+      envEl.setAttribute('aria-expanded', String(open));
+      envEl.setAttribute('aria-label', open ? 'Cerrar el sobre' : 'Abrir el sobre');
+      if (open) {
+        paperEl.classList.remove('hidden');
+        gsap.fromTo(paperEl, { opacity: 0, y: reduceMotion ? 0 : 40 }, { opacity: 1, y: 0, duration: reduceMotion ? 0.01 : 1, delay: reduceMotion ? 0 : 0.5, ease: 'power2.out', onStart: () => ScrollTrigger.refresh() });
+      } else { paperEl.classList.add('hidden'); ScrollTrigger.refresh(); }
+    });
+
+    // --- Spotify (reproductor oficial por iframe) ---
+    const spBox = document.getElementById('spotify-box'), spLink = document.getElementById('spotify-link');
+    const spMatch = String(SPOTIFY_PLAYLIST).match(/playlist\/([A-Za-z0-9]+)/) || String(SPOTIFY_PLAYLIST).match(/^([A-Za-z0-9]{10,})$/);
+    if (spMatch) {
+      const f = document.createElement('iframe');
+      f.src = `https://open.spotify.com/embed/playlist/${spMatch[1]}?utm_source=generator`;
+      f.title = 'Playlist de Spotify'; f.loading = 'lazy'; f.width = '100%'; f.height = '352'; f.style.border = '0';
+      f.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+      spBox.appendChild(f); spLink.href = `https://open.spotify.com/playlist/${spMatch[1]}`;
+    } else {
+      spBox.innerHTML = '<p class="rounded-2xl border border-dashed border-gallery-ink/30 p-10 text-center font-serif italic text-xl">Pegá la URL o el ID de tu playlist en SPOTIFY_PLAYLIST.</p>';
+      spLink.hidden = true;
+    }
+
+    // --- Música ambiental (opcional, nunca automática) ---
+    const ambBtn = document.getElementById('ambient-btn'), ambLabel = document.getElementById('ambient-label');
+    let ambAudio = null;
+    if (!AMBIENT_MUSIC.src) { ambLabel.textContent = 'Sin audio'; ambBtn.disabled = true; ambBtn.classList.add('opacity-50'); }
+    ambBtn.addEventListener('click', () => {
+      if (!AMBIENT_MUSIC.src) return;
+      if (!ambAudio) { ambAudio = new Audio(AMBIENT_MUSIC.src); ambAudio.loop = true; ambAudio.volume = AMBIENT_MUSIC.volume; ambAudio.addEventListener('error', () => { ambLabel.textContent = 'Audio no disponible'; ambBtn.setAttribute('aria-pressed', 'false'); }); }
+      if (ambAudio.paused) ambAudio.play().then(() => { ambBtn.setAttribute('aria-pressed', 'true'); ambLabel.textContent = 'Música: encendida'; }).catch(() => { ambLabel.textContent = 'Música: apagada'; });
+      else { ambAudio.pause(); ambBtn.setAttribute('aria-pressed', 'false'); ambLabel.textContent = 'Música: apagada'; }
+    });
+
+    // --- Foto a pantalla completa desde el modal ---
+    const zoomEl = document.createElement('div');
+    zoomEl.className = 'fixed inset-0 z-[60] hidden items-center justify-center bg-black/95 p-2';
+    zoomEl.setAttribute('role', 'dialog'); zoomEl.setAttribute('aria-label', 'Foto ampliada');
+    zoomEl.innerHTML = '<img alt="" class="max-w-full max-h-full object-contain" /><button type="button" aria-label="Cerrar foto ampliada" class="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 text-white text-xl">✕</button>';
+    document.body.appendChild(zoomEl);
+    const zoomImg = zoomEl.querySelector('img');
+    const modalImgEl = document.getElementById('modal-image');
+    const zoomBtn = document.createElement('button');
+    zoomBtn.type = 'button'; zoomBtn.textContent = '⤢ Pantalla completa';
+    zoomBtn.className = 'absolute bottom-3 right-3 rounded-full bg-gallery-ink/80 text-gallery-cream px-3 py-2 text-[11px] uppercase tracking-[0.14em]';
+    modalImgEl.parentElement.classList.add('relative'); modalImgEl.parentElement.appendChild(zoomBtn);
+    const closeZoom = () => { zoomEl.classList.add('hidden'); zoomEl.classList.remove('flex'); };
+    zoomBtn.addEventListener('click', () => { zoomImg.src = modalImgEl.src; zoomImg.alt = modalImgEl.alt; zoomEl.classList.remove('hidden'); zoomEl.classList.add('flex'); });
+    ['click', 'touchend', 'mousemove'].forEach((t) => zoomEl.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'click') closeZoom(); }));
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !zoomEl.classList.contains('hidden')) { e.stopImmediatePropagation(); closeZoom(); } });
+
+    // --- Secret Archive ---
+    (function initArchive() {
+      if (!SECRET_ARCHIVE.enabled) return;
+      const KEY = SECRET_ARCHIVE.storageKey, clues = SECRET_ARCHIVE.clues;
+      let found = store.get(KEY, []).filter((id) => clues.some((c) => c.id === id));
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-24 left-1/2 -translate-x-1/2 z-[55] max-w-sm w-[90vw] glass-panel rounded-2xl px-5 py-4 text-center font-serif text-lg text-gallery-cream opacity-0 pointer-events-none transition-opacity duration-500';
+      toast.setAttribute('role', 'status'); document.body.appendChild(toast);
+      let toastTimer;
+      const say = (t) => { toast.textContent = t; toast.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 6500); };
+      const done = document.createElement('div');
+      done.className = 'fixed inset-0 z-[70] hidden items-center justify-center bg-gallery-ink/95 p-6 text-center';
+      done.setAttribute('role', 'dialog'); done.setAttribute('aria-modal', 'true'); done.setAttribute('aria-label', 'Secret Archive');
+      done.innerHTML = '<div class="max-w-xl"><p class="text-xs uppercase tracking-[0.26em] text-gallery-gold mb-6">Secret Archive · desbloqueado</p><p id="archive-msg" class="font-serif italic text-3xl sm:text-5xl text-gallery-cream leading-snug" style="white-space:pre-line"></p><button type="button" class="mt-10 rounded-full border border-gallery-cream/40 px-6 py-2.5 text-[11px] uppercase tracking-[0.2em] text-gallery-cream">Volver al museo</button></div>';
+      document.body.appendChild(done);
+      done.querySelector('#archive-msg').textContent = SECRET_ARCHIVE.finalMessage;
+      ['click', 'touchend', 'mousemove'].forEach((t) => done.addEventListener(t, (e) => e.stopPropagation()));
+      const reopen = document.getElementById('archive-reopen');
+      const openDone = () => { done.classList.remove('hidden'); done.classList.add('flex'); gsap.fromTo(done.firstChild, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: reduceMotion ? 0.01 : 1.2 }); done.querySelector('button').focus(); };
+      const closeDone = () => { done.classList.add('hidden'); done.classList.remove('flex'); };
+      done.querySelector('button').addEventListener('click', closeDone);
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !done.classList.contains('hidden')) { e.stopImmediatePropagation(); closeDone(); } });
+      reopen.addEventListener('click', openDone);
+      const btns = clues.map((c, i) => {
+        const slot = document.querySelector(`[data-clue-slot="${c.location}"]`);
+        if (!slot) return null;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'clue'; b.textContent = '✦'; b.setAttribute('aria-label', 'Un detalle escondido del museo');
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (found.includes(c.id)) { say(c.text); return; }
+          if (i !== found.length) return;
+          found.push(c.id); store.set(KEY, found); paint();
+          say(`Pista ${found.length} de ${clues.length} · ${c.text}`);
+          if (found.length === clues.length) setTimeout(openDone, 2200);
+        });
+        slot.appendChild(b); return b;
+      });
+      function paint() {
+        btns.forEach((b, i) => { if (!b) return; const f = i < found.length; b.classList.toggle('found', f); b.classList.toggle('next', i === found.length); b.hidden = i > found.length; });
+        reopen.hidden = found.length < clues.length;
+      }
+      paint();
+    })();
+
+
+    // =========================================================================
+    // 6. RECORRIDO DE CÁMARA CON SCROLL (GSAP + SCROLLTRIGGER)
+    // =========================================================================
+    // Estado objetivo de la cámara animado por GSAP (permite sumar parallax suave)
+    const camState = {
+      x: 0,
+      y: 2.15,
+      z: 13.5,
+      rotY: 0,
+      rotX: 0
+    };
+
+    const progressBar = document.getElementById('progress-bar');
+    const progressPercent = document.getElementById('progress-percent');
+    const hudOverlay = document.getElementById('hud-overlay');
+    const heroIntro = document.getElementById('hero-intro');
+    const mainHeader = document.getElementById('main-header');
+
+    const cameraTimeline = gsap.timeline({
+      scrollTrigger: {
+        trigger: '.scroll-section',
+        start: 'top top',
+        end: 'bottom bottom',
+        scrub: 1.2,
+        onUpdate: (self) => {
+          const pct = Math.round(self.progress * 100);
+          progressBar.style.width = `${pct}%`;
+          progressPercent.textContent = `${pct}%`;
+
+          // Desvanecer el título inicial al empezar a scrollear
+          if (self.progress > 0.04) {
+            heroIntro.style.opacity = '0';
+            heroIntro.style.transform = 'translateY(14px)';
+          } else {
+            heroIntro.style.opacity = '1';
+            heroIntro.style.transform = 'translateY(0)';
+          }
+
+          // Desvanecer el HUD cuando nos acercamos al final del recorrido 3D
+          if (self.progress > 0.94) {
+            hudOverlay.style.opacity = '0';
+          } else {
+            hudOverlay.style.opacity = '1';
+          }
+        }
+      }
+    });
+
+    // Ruta coreografiada pasando por las 5 obras laterales y culminando en la central
+    cameraTimeline
+      // Hacia Obra 1 (Izquierda)
+      .to(camState, { x: -1.1, y: 2.2, z: 8.6, rotY: 0.34, duration: 1, ease: 'power1.inOut' })
+      // Hacia Obra 2 (Derecha)
+      .to(camState, { x: 1.1, y: 2.25, z: 3.1, rotY: -0.34, duration: 1.1, ease: 'power1.inOut' })
+      // Hacia Obra 3 (Izquierda)
+      .to(camState, { x: -1.1, y: 2.2, z: -2.4, rotY: 0.34, duration: 1.1, ease: 'power1.inOut' })
+      // Hacia Obra 4 (Derecha)
+      .to(camState, { x: 1.1, y: 2.25, z: -7.9, rotY: -0.34, duration: 1.1, ease: 'power1.inOut' })
+      // Hacia Obra 5 (Izquierda)
+      .to(camState, { x: -1.0, y: 2.2, z: -13.2, rotY: 0.3, duration: 1.1, ease: 'power1.inOut' })
+      // Centrar y acercarse suavemente a la Obra 6 (Protagónica central)
+      .to(camState, { x: 0, y: 2.42, z: -16.8, rotY: 0, rotX: 0.01, duration: 1.4, ease: 'power2.out' })
+      // Acercamiento final contemplativo
+      .to(camState, { x: 0, y: 2.45, z: -18.3, rotY: 0, rotX: 0, duration: 0.8, ease: 'power1.inOut' });
+
+    // Cambiar fondo del header cuando entramos en la zona editorial 2D
+    ScrollTrigger.create({
+      trigger: '#editorial-content',
+      start: 'top 80px',
+      onEnter: () => mainHeader.classList.add('bg-gallery-ink/90', 'backdrop-blur-md', 'border-b', 'border-gallery-cream/10'),
+      onLeaveBack: () => mainHeader.classList.remove('bg-gallery-ink/90', 'backdrop-blur-md', 'border-b', 'border-gallery-cream/10')
+    });
+
+    // Animaciones editoriales 2D con ScrollTrigger
+    gsap.utils.toArray('.reveal-up').forEach((el) => {
+      gsap.from(el, {
+        y: 36,
+        opacity: 0,
+        duration: 0.85,
+        ease: 'power3.out',
+        scrollTrigger: {
+          trigger: el,
+          start: 'top 86%',
+          once: true
+        }
+      });
+    });
+
+    gsap.from('.catalog-card', {
+      y: 40,
+      opacity: 0,
+      duration: 0.75,
+      stagger: 0.1,
+      ease: 'power3.out',
+      scrollTrigger: {
+        trigger: '#catalog-grid',
+        start: 'top 82%',
+        once: true
+      }
+    });
+
+    // =========================================================================
+    // 7. INTERACTIVIDAD 3D (RAYCASTER, HOVER, TOOLTIP Y CLIC/TAP)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2(-99, -99);
+    const mouseParallax = { x: 0, y: 0 };
+
+    const tooltipEl = document.getElementById('artwork-tooltip');
+    const tooltipTitle = document.getElementById('tooltip-title');
+    const editorialSection = document.getElementById('editorial-content');
+
+    let hoveredArtworkId = null;
+    let isModalOpen = false;
+
+    /**
+     * Verifica si el usuario está interactuando sobre el canvas 3D y no sobre UI 2D o el modal.
+     */
+    function isPointerOver3DScene(eventTarget) {
+      if (isModalOpen) return false;
+      if (!eventTarget) return false;
+      // Si el target está dentro del contenido 2D, header o modal, ignorar Raycaster
+      if (
+        eventTarget.closest('#editorial-content') ||
+        eventTarget.closest('#main-header') ||
+        eventTarget.closest('#artwork-modal')
+      ) {
+        return false;
+      }
+      // También ignorar si la sección 2D ya cubre toda la pantalla
+      const editorialTop = editorialSection.getBoundingClientRect().top;
+      if (editorialTop <= 20) return false;
+      return true;
+    }
+
+    function clearHoverState() {
+      if (hoveredArtworkId) {
+        hoveredArtworkId = null;
+        document.body.classList.remove('hovering-artwork');
+        tooltipEl.classList.remove('visible');
+      }
+    }
+
+    function updatePointerCoords(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      mouseParallax.x = pointer.x * 0.045;
+      mouseParallax.y = pointer.y * 0.025;
+    }
+
+    // Movimiento del mouse en window
+    window.addEventListener('mousemove', (e) => {
+      if (!isPointerOver3DScene(e.target)) {
+        clearHoverState();
+        return;
+      }
+
+      updatePointerCoords(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+      if (hits.length > 0 && hits[0].distance < 22) {
+        const art = hits[0].object.userData.artwork;
+        if (art) {
+          hoveredArtworkId = art.id;
+          document.body.classList.add('hovering-artwork');
+          tooltipTitle.textContent = art.title;
+          tooltipEl.style.left = `${e.clientX}px`;
+          tooltipEl.style.top = `${e.clientY}px`;
+          tooltipEl.classList.add('visible');
+          return;
+        }
+      }
+      clearHoverState();
+    });
+
+    // Clic en escritorio para abrir el modal de la obra
+    window.addEventListener('click', (e) => {
+      if (!isPointerOver3DScene(e.target)) return;
+
+      updatePointerCoords(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+      if (hits.length > 0 && hits[0].distance < 22) {
+        const art = hits[0].object.userData.artwork;
+        if (art) {
+          clearHoverState();
+          openArtworkModal(art);
+        }
+      }
+    });
+
+    // Soporte táctil en móviles (distingue tap rápido de scroll)
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+
+    window.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      if (!isPointerOver3DScene(e.target)) return;
+      if (e.changedTouches.length !== 1) return;
+
+      const dx = Math.abs(e.changedTouches[0].clientX - touchStartX);
+      const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
+      const elapsed = Date.now() - touchStartTime;
+
+      // Solo disparar si fue un toque limpio (no un arrastre de scroll)
+      if (dx < 12 && dy < 12 && elapsed < 350) {
+        updatePointerCoords(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+
+        if (hits.length > 0 && hits[0].distance < 22) {
+          const art = hits[0].object.userData.artwork;
+          if (art) openArtworkModal(art);
+        }
+      }
+    });
+
+    // =========================================================================
+    // 8. LÓGICA DEL MODAL EDITORIAL
+    // =========================================================================
+    const modalEl = document.getElementById('artwork-modal');
+    const modalCloseBtn = document.getElementById('modal-close-btn');
+    const modalSecondaryClose = document.getElementById('modal-secondary-close');
+
+    function openArtworkModal(art) {
+      document.getElementById('modal-image').src = art.imageUrl;
+      document.getElementById('modal-image').alt = art.title;
+      document.getElementById('modal-catalog-num').textContent = art.catalogNum;
+      document.getElementById('modal-title').textContent = art.title;
+      document.getElementById('modal-artist').textContent = art.artist;
+      document.getElementById('modal-year').textContent = art.year;
+      document.getElementById('modal-dimensions').textContent = art.dimensions;
+      document.getElementById('modal-technique').textContent = art.technique;
+      document.getElementById('modal-description').textContent = art.description;
+
+      isModalOpen = true;
+      clearHoverState();
+      modalEl.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeArtworkModal() {
+      isModalOpen = false;
+      modalEl.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    modalCloseBtn.addEventListener('click', closeArtworkModal);
+    modalSecondaryClose.addEventListener('click', closeArtworkModal);
+    modalEl.addEventListener('click', (e) => {
+      if (e.target === modalEl) closeArtworkModal();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isModalOpen) closeArtworkModal();
+    });
+
+    // =========================================================================
+    // 9. FORMULARIO DE VISITA Y BOTÓN VOLVER ARRIBA
+    // =========================================================================
+    
+
+    document.getElementById('back-to-top-btn').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    // =========================================================================
+    // 10. LOOP DE ANIMACIÓN Y RESPONSIVIDAD
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.05);
+
+      // Aplicar posición y rotación de cámara + parallax suave del mouse
+      camera.position.x = camState.x;
+      camera.position.y = camState.y;
+      camera.position.z = camState.z;
+
+      const targetRotY = camState.rotY - mouseParallax.x;
+      const targetRotX = camState.rotX + mouseParallax.y;
+      camera.rotation.y += (targetRotY - camera.rotation.y) * Math.min(1, delta * 6);
+      camera.rotation.x += (targetRotX - camera.rotation.x) * Math.min(1, delta * 6);
+
+      // Efecto visual suave de resaltado/enfoque sobre el cuadro con hover
+      artworkGroups.forEach((item, id) => {
+        const isHovered = id === hoveredArtworkId;
+        const targetScale = isHovered ? 1.035 : 1.0;
+        const targetLight = isHovered ? item.baseIntensity * 1.45 : item.baseIntensity;
+        const targetEmissive = isHovered ? 0.22 : 0.08;
+
+        item.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), delta * 8);
+        item.spotLight.intensity += (targetLight - item.spotLight.intensity) * delta * 8;
+        item.paintingMat.emissiveIntensity += (targetEmissive - item.paintingMat.emissiveIntensity) * delta * 8;
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    // Ajuste al redimensionar pantalla
+    window.addEventListener('resize', () => {
+      camera.fov = getResponsiveFov();
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      ScrollTrigger.refresh();
+    });
+
+    // Iniciar loop al cargar la ventana
+    window.addEventListener('load', () => {
+      animate();
+    });
+  </script>
+</body>
+</html>
