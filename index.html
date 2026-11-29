@@ -575,7 +575,21 @@
     };
 
     // 6) Carta (separá párrafos con una línea en blanco):
-    const LETTER = { text: 'ESCRIBIR AQUÍ MI CARTA', signature: 'Luca' };
+    const LETTER = { text: `¡Llegó el día mi amor! Muy feliz primer mes. Es increíble que solamente haya pasado un mes desde que empezó todo. Siento que te conozco desde hace tanto, que formas parte de mi vida desde hace tiempo y la realidad es que me cambiaste la vida desde que apareciste. Quizá por eso siento que siempre estuviste, porque antes no era yo; apareciste como una luz en mi vida, a alegrarme todo, a hacerme sentir que el amor era hermoso, que la vida podía ser hermosa y no me equivoqué, porque a tu lado la vida es más que hermosa.
+
+Y pensar que todo empezó con una conversación que jamás creí que iba a llegar a esto. Me acuerdo de las risas de esa primera noche, de lo fácil que era hablar con vos y de cómo, sin darme cuenta, empecé a esperar tus mensajes. Había tantas cosas en vos que me tenían enganchado en querer seguir conociéndote, quería saber más de tu vida, de lo que te gusta, de todas las cosas que te hacen ser vos y que me hacen amarte por eso.
+
+Me acuerdo de los nervios que me generabas y me generas hasta el día de hoy, me acuerdo de lo mucho que significaba para mí que a pesar de todo te animaras a darle una chance a esto, de las ganas que tenía de acercarme a vos solamente de ver lo gracioso que eras y de lo feliz que me hizo descubrir que lo que yo estaba sintiendo (y que me creía un demente por sentirlo) también te pasaba a vos.
+
+Quiero que sepas que me encanta lo nuestro. Me gusta que siempre compartamos todo, que nos encante escucharnos, que podamos reírnos, entendernos y que hasta los momentos más normales del día a día tengan algo especial cuando nos lo contamos. Me gusta tenerte en mi vida, contarte mis cosas, escucharte hablar de tus cosas, compartir cuando estoy feliz pero también cuando no me siento tan fuerte; me gusta saber que hay alguien con quien puedo ser completamente yo, sin tener que pensar en si voy a ser juzgado. Espero que vos sientas lo mismo conmigo, que conmigo sea donde puedas estar tranquilo, ser vos mismo y sentir todo el amor que te tengo.
+
+Ya cumplimos un mes, y aunque para algunas personas parezca muy poquito tiempo, a mí me cuesta sentir que es poco, siento que lo que siento por vos no es algo que pueda medir en un calendario. No porque quiera apurar nada ni porque crea que ya conozco todo de vos, sino porque hay cosas que simplemente se sienten. Todavía nos quedan tantas conversaciones, tantos besos y tantas facetas de nosotros que todavía no conocemos. Y me emociona muchísimo pensar en eso, me emociona saber que todavía hay tantas primeras veces que nos quedan y que todavía puedo seguir descubriendo y enamorándome de facetas de vos que no conozco.
+
+Me siento tan feliz de elegirte y que me elijas, quiero cuidar esto tan lindo que tenemos, aprender tanto de vos; porque admiro tu forma de ser, tu forma de ver la vida, de una manera inexplicable. Sé que nunca me van a faltar las ganas de escucharte, de mimarte y de hacerte sentir todo el amor que te tengo. No espero que todos los días sean perfectos, pero con vos a mi lado las cosas automáticamente pesan menos, siento que si vos me decís que yo puedo; claramente voy a poder porque confías en mi. Haría cualquier cosa por vos
+
+Gracias por aparecer en mi vida, gracias por cada vez que me hiciste que me emocione y me ponga nervioso cuando era una sensación que hasta desconocía. Y más importante gracias por recordarme que hay muchísimas cosas hermosas por vivir y vos sos una de ellas.
+
+Feliz primer mes mi amor. No puedo esperar a seguir viviendo cosas con vos, me hace tan feliz saber que nos queda tanto juntos; porque todo con vos a mi lado es más lindo. Te amo con cada partícula de mi ser, con todo lo que soy, y quiero ser, por vos.`, signature: 'Luca' };
 
     // 7) Spotify: pegá la URL de la playlist o solo su ID:
     const SPOTIFY_PLAYLIST = '<iframe data-testid="embed-iframe" style="border-radius:12px" src="https://open.spotify.com/embed/playlist/0tXgu00B5IEvJlnw4UA9rP?utm_source=generator&si=dbdb5971c49b49fb" width="100%" height="352" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>';
@@ -1071,11 +1085,18 @@
 
       scene.add(group);
       if (art.image) new THREE.TextureLoader().load(art.image, (t) => {
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-        const ia = t.image.width / t.image.height, pa = art.size.w / art.size.h;
-        if (ia > pa) { t.repeat.set(pa / ia, 1); t.offset.set((1 - pa / ia) / 2, 0); }
-        else { t.repeat.set(1, ia / pa); t.offset.set(0, (1 - ia / pa) / 2); }
-        paintingMat.map = t; paintingMat.needsUpdate = true; art.imageUrl = art.image;
+        const img = t.image, MAX = 1024;
+        const k = Math.min(1, MAX / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        t.dispose();
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const ia = img.width / img.height, pa = art.size.w / art.size.h;
+        if (ia > pa) { tex.repeat.set(pa / ia, 1); tex.offset.set((1 - pa / ia) / 2, 0); }
+        else { tex.repeat.set(1, ia / pa); tex.offset.set(0, (1 - ia / pa) / 2); }
+        paintingMat.map = tex; paintingMat.needsUpdate = true; art.imageUrl = art.image;
         const im = catalogGridEl.children[index] && catalogGridEl.children[index].querySelector('img');
         if (im) im.src = art.image;
       }, undefined, () => {});
